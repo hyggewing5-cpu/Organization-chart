@@ -136,6 +136,11 @@ html.printing{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 
 .ro .addb,.ro .acts,.ro .bh,.ro .tg.lk,.ro #rpos,.ro #reset,.ro #json,.ro .hint{display:none!important}
 .ro .node{cursor:default!important}.ro .tg{cursor:pointer}
+
+html,body{height:100dvh}main{touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+header{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+@media(max-width:1100px){header{padding:10px 14px}}
+@media(max-width:700px){header{padding:8px 10px;gap:6px}.tools{margin:0;width:100%;gap:6px}.tools button{padding:8px 10px;font-size:13px;flex:1 1 auto}#psz,#prn,#json,#expand{display:none!important}main{padding:10px 6px 40px}}
 </style>
 </head>
 <body>
@@ -143,7 +148,7 @@ html.printing{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   
   
   <div class="tools">
-    <button id="zin">ซูม +</button><button id="zout">ซูม −</button>
+    <button id="fit">พอดีจอ</button><button id="zin">ซูม +</button><button id="zout">ซูม −</button>
     <button id="expand">ขยายทั้งหมด</button>
     <button id="json">สำรอง/นำเข้า</button>
     <select id="psz" title="ขนาดกระดาษ"><option>A3</option><option>A2</option><option>A4</option><option>A1</option></select><button id="prn">🖨 พิมพ์ / บันทึก PDF</button>
@@ -387,9 +392,22 @@ stage.addEventListener('dblclick',e=>{
   const t=tgtOf(card);delete t.dx;delete t.dy;delete t.bend;save();render()});
 if(window.ResizeObserver)new ResizeObserver(()=>drawLines()).observe(stage);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(drawLines);
-const setZ=z=>{zoom=Math.min(1.6,Math.max(.06,z));stage.style.margin='';stage.style.transform='none';const W=stage.offsetWidth,H=stage.offsetHeight;stage.style.transform=`scale(${zoom})`;stage.style.margin=`0 ${-W*(1-zoom)/2}px ${-H*(1-zoom)}px`};
-const fitView=()=>{const m=document.querySelector('main');stage.style.margin='';stage.style.transform='none';const W=stage.offsetWidth;setZ(Math.min(1,(m.clientWidth-40)/W));m.scrollLeft=(m.scrollWidth-m.clientWidth)/2;m.scrollTop=0};
-zin.onclick=()=>setZ(zoom*1.25);zout.onclick=()=>setZ(zoom/1.25);
+const MAIN=document.querySelector('main');let userZ=false;
+const applyZ=z=>{zoom=Math.min(1.6,Math.max(.06,z));stage.style.margin='';stage.style.transform='none';const W=stage.offsetWidth,H=stage.offsetHeight;stage.style.transform=`scale(${zoom})`;stage.style.margin=`0 ${-W*(1-zoom)/2}px ${-H*(1-zoom)}px`};
+const zoomAt=(z,fx,fy)=>{const r=stage.getBoundingClientRect(),u=(fx-r.left)/zoom,v=(fy-r.top)/zoom;applyZ(z);const r2=stage.getBoundingClientRect();MAIN.scrollLeft+=r2.left+u*zoom-fx;MAIN.scrollTop+=r2.top+v*zoom-fy};
+const setZ=z=>{userZ=true;const b=MAIN.getBoundingClientRect();zoomAt(z,b.left+b.width/2,b.top+b.height/2)};
+const fitView=mode=>{userZ=false;stage.style.margin='';stage.style.transform='none';const W=stage.offsetWidth,fit=Math.min(1,(MAIN.clientWidth-24)/W);
+  const h1=stage.querySelector('.brand h1'),tw=h1?h1.scrollWidth:1100,small=mode!=='all'&&MAIN.clientWidth<1300;applyZ(small?Math.max(fit,Math.min(.4,(MAIN.clientWidth-16)/tw)):fit);
+  const rn=stage.querySelector('.node'),b=MAIN.getBoundingClientRect();MAIN.scrollTop=0;
+  if(rn){const r=rn.getBoundingClientRect();MAIN.scrollLeft+=r.left+r.width/2-(b.left+b.width/2)}else MAIN.scrollLeft=(MAIN.scrollWidth-MAIN.clientWidth)/2};
+let pin=null;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+MAIN.addEventListener('touchstart',e=>{if(e.touches.length===2)pin={d:dist(e.touches),z:zoom}},{passive:true});
+MAIN.addEventListener('touchmove',e=>{if(pin&&e.touches.length===2){e.preventDefault();userZ=true;const t=e.touches;zoomAt(pin.z*dist(t)/pin.d,(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2)}},{passive:false});
+MAIN.addEventListener('touchend',e=>{if(e.touches.length<2)pin=null});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+MAIN.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();userZ=true;zoomAt(zoom*(e.deltaY<0?1.1:1/1.1),e.clientX,e.clientY)}},{passive:false});
+let rsT;const onRs=()=>{clearTimeout(rsT);rsT=setTimeout(()=>{if(!userZ&&!printing){const sl=MAIN.scrollLeft;fitView()}},200)};window.addEventListener('resize',onRs);window.addEventListener('orientationchange',onRs);
+fit.onclick=()=>fitView('all');zin.onclick=()=>setZ(zoom*1.25);zout.onclick=()=>setZ(zoom/1.25);
 const toast=t=>{const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1600)};
 
 let m3cb=null;
@@ -444,7 +462,7 @@ im.onclick=()=>{try{const d=JSON.parse(ta.value);if(!d.id||!Array.isArray(d.kids
 [m1,m2,m3].forEach(m=>m.onclick=e=>{if(e.target===m)m.classList.remove('on')});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){m1.classList.remove('on');m2.classList.remove('on');m3.classList.remove('on')}});
 render();
-fitView();window.addEventListener('load',fitView);if(innerWidth<900)setTimeout(()=>toast('บีบนิ้วหรือกด "ซูม +" เพื่อขยายดูรายละเอียด'),600);
+fitView();window.addEventListener('load',()=>{if(!userZ)fitView()});if(innerWidth<900)setTimeout(()=>toast('บีบนิ้วหรือกด "ซูม +" เพื่อขยายดูรายละเอียด'),600);
 
 const PSZ={A4:[297,210],A3:[420,297],A2:[594,420],A1:[841,594]},MM=96/25.4;
 let pstyle=document.getElementById('pgstyle');if(!pstyle){pstyle=document.createElement('style');pstyle.id='pgstyle';document.head.appendChild(pstyle)}
@@ -460,7 +478,7 @@ function prepPrint(){
   document.documentElement.classList.add('printing');
   stage.style.transform=`translate(${(PW-cw*sc)/2-x0*sc}px,${(PH-ch*sc)/2-y0*sc}px) scale(${sc})`;
 }
-function endPrint(){if(!printing)return;printing=false;document.documentElement.classList.remove('printing');document.querySelector('main').style.cssText='';setZ(savedZoom);drawLines()}
+function endPrint(){if(!printing)return;printing=false;document.documentElement.classList.remove('printing');document.querySelector('main').style.cssText='';applyZ(savedZoom);drawLines()}
 window.addEventListener('beforeprint',prepPrint);window.addEventListener('afterprint',endPrint);
 document.getElementById('prn').onclick=()=>{didPrint=false;try{window.print()}catch(e){}setTimeout(()=>{if(!didPrint)toast('หน้านี้สั่งพิมพ์ตรงไม่ได้ — เปิดไฟล์ .html ที่ดาวน์โหลดไว้แล้วกดปุ่มนี้อีกครั้ง')},400)};
 
